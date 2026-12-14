@@ -63,6 +63,15 @@ export function subStoreTransformPlugin() {
         );
     }
 
+
+    function replaceBareRequire(contents, moduleName, replacement) {
+        const escaped = moduleName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\//g, '\\/');
+        return contents.replace(
+            new RegExp(`(?<![\\w$.])require\\s*\\(\\s*['\"]${escaped}['\"]\\s*\\)`, 'g'),
+            replacement,
+        );
+    }
+
     function assertNoDangerousRequireResidue(contents, id, pluginContext) {
         const matched = dangerousRequirePatterns.find((pattern) => pattern.test(contents));
         if (matched) {
@@ -121,9 +130,13 @@ export default function getParser() {
             contents = replaceEvalRequire(contents, 'nanoid', '({ nanoid: (size = 21) => crypto.randomUUID().replace(/-/g, "").slice(0, size) })');
             contents = replaceEvalRequire(contents, '@maxmind/geoip2-node', '({ Reader: { openBuffer: () => ({ country: () => null, asn: () => null }) } })');
             contents = replaceEvalRequire(contents, 'stream/promises', 'globalThis.__stream_promises_shim__');
+            contents = replaceBareRequire(contents, 'fs', 'globalThis.__fs_shim__');
+            contents = replaceBareRequire(contents, 'path', 'globalThis.__path_shim__');
+            contents = replaceBareRequire(contents, 'child_process', '({ execFile: () => {} })');
+            contents = replaceBareRequire(contents, 'stream/promises', 'globalThis.__stream_promises_shim__');
 
             contents = contents.replace(/const\s+isNode\s*=\s*eval\s*\(\s*`typeof\s+process\s*!==\s*"undefined"`\s*\)/g, 'const isNode = false');
-            contents = contents.replace(/const\s+isSurge\s*=\s*typeof\s+\$httpClient\s*!==\s*['"]undefined['"]\s*&&\s*!isLoon\s*;/g, 'const isSurge = true;');
+            contents = contents.replace(/const\s+isSurge\s*=\s*typeof\s+\$httpClient\s*!==\s*['"]undefined['"]\s*(\s*&&\s*!is\w+)*\s*;/g, 'const isSurge = true;');
 
             assertNoDangerousRequireResidue(contents, id, this);
 
@@ -137,7 +150,7 @@ export default function getParser() {
                 }
             }
 
-            if (id.includes('sub-store/backend/src/core/proxy-utils/parsers/peggy/')) {
+            if (id.includes('sub-store/backend/src/core/proxy-utils/parsers/peggy/') && contents.includes('const grammars')) {
                 contents = precompilePeggyParser(contents, id, this);
             }
 
